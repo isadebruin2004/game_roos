@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sentence Builder — Lego Blocks Game</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#0b1220; --accent:#ffd166; --good:#7bd389; --bad:#ff5c5c;
+      --block-h:56px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; font-family:Inter,system-ui,Roboto,Arial; background:linear-gradient(180deg,#071028 0%, #0f1724 100%); color:#e6eef8; display:flex; min-height:100vh; align-items:center; justify-content:center;}
+    .wrap{width:980px; max-width:96vw; padding:28px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:12px; box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px}
+    h1{margin:0; font-size:20px; letter-spacing:0.2px}
+    .meta{display:flex; gap:12px; align-items:center}
+    .chip{background:rgba(255,255,255,0.04); padding:8px 12px; border-radius:999px; font-size:14px}
+
+    main{margin-top:18px}
+    .instruction{font-size:14px; color:#bcd2f5; margin-bottom:12px}
+
+    .game-grid{display:flex; gap:18px}
+    .left{flex:1}
+    .right{width:380px}
+
+    .target{background:var(--panel); padding:16px; border-radius:8px; min-height:86px}
+    .target .title{font-size:13px; color:#bcd2f5}
+    .sentence-slot{display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap}
+    .slot{min-width:60px; height:var(--block-h); background:rgba(255,255,255,0.02); border:2px dashed rgba(255,255,255,0.04); border-radius:8px; display:flex; align-items:center; justify-content:center; padding:6px 10px; cursor:pointer; color:#cfe6ff}
+    .slot.filled{border-style:solid}
+
+    .pool{margin-top:16px; background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005)); padding:12px; border-radius:8px; min-height:120px}
+    .blocks{display:flex; gap:8px; flex-wrap:wrap}
+
+    .block{display:inline-flex; align-items:center; justify-content:center; height:var(--block-h); padding:0 14px; background:var(--accent); color:#062024; border-radius:8px; box-shadow:0 6px 0 rgba(0,0,0,0.25); font-weight:600; cursor:grab; user-select:none}
+    .block[draggable="true"]:active{cursor:grabbing}
+    .block.pool{background:#ffd166}
+    .block.slot{background:#7bd389}
+
+    .overlay{position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:30}
+    .overlay.show{display:flex}
+    .overlay .card{background:rgba(1,6,16,0.9); padding:28px; border-radius:12px; text-align:center}
+    .overlay h2{margin:0 0 8px}
+
+    .controls{display:flex; gap:8px; margin-top:14px}
+    button{background:#0b1220; color:var(--accent); border:1px solid rgba(255,255,255,0.04); padding:8px 12px; border-radius:8px; cursor:pointer}
+
+    /* death animation */
+    .explode{animation:explode 700ms ease forwards}
+    @keyframes explode{
+      0%{transform:scale(1); opacity:1}
+      100%{transform:scale(1.6) rotate(-8deg); opacity:0}
+    }
+
+    /* small right panel */
+    .panel{background:rgba(255,255,255,0.02); padding:14px; border-radius:8px}
+    .panel h3{margin:0 0 10px}
+    .lives{font-size:20px; font-weight:700}
+    .feedback{height:30px; margin-top:8px}
+
+    footer{margin-top:14px; font-size:12px; color:#8faedc}
+
+    @media(max-width:880px){.game-grid{flex-direction:column}.right{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Sentence Builder — Assemble the sentence with Lego-like blocks</h1>
+      <div class="meta">
+        <div class="chip">Lives: <strong id="lives">3</strong></div>
+        <div class="chip">Level: <strong id="level">1</strong></div>
+      </div>
+    </header>
+
+    <main>
+      <div class="instruction">Drag the blocks into the slots in the correct order. If the assembled sentence is wrong you <strong>die</strong> (lose a life) — arrange carefully!</div>
+
+      <div class="game-grid">
+        <div class="left">
+          <div class="target">
+            <div class="title">Assemble this sentence:</div>
+            <div id="displaySentence" style="margin-top:10px; font-size:16px; color:#dff0ff;">(read the hint)</div>
+
+            <div class="sentence-slot" id="slots"></div>
+          </div>
+
+          <div class="pool" aria-label="block-pool">
+            <div style="font-size:13px; color:#bcd2f5">Blocks</div>
+            <div class="blocks" id="blockPool"></div>
+          </div>
+
+          <div class="controls">
+            <button id="shuffleBtn">Shuffle blocks</button>
+            <button id="resetBtn">Reset level</button>
+            <button id="nextBtn" style="display:none">Next sentence</button>
+          </div>
+        </div>
+
+        <aside class="right">
+          <div class="panel">
+            <h3>Game Info</h3>
+            <div>Lives left: <span class="lives" id="lives2">3</span></div>
+            <div class="feedback" id="feedback"></div>
+            <div style="margin-top:12px; font-size:13px; color:#9fc7ff">Tip: You can drag blocks back to the pool to change your arrangement.</div>
+          </div>
+
+          <div style="height:12px"></div>
+          <div class="panel">
+            <h3>Sentences</h3>
+            <div id="sentenceList" style="font-size:13px; color:#bcd2f5; max-height:160px; overflow:auto"></div>
+          </div>
+        </aside>
+      </div>
+
+      <footer>Made with plain HTML/CSS/JS — open <strong>index.html</strong> in your browser or use Live Server in VS Code.</footer>
+    </main>
+
+    <!-- overlays -->
+    <div class="overlay" id="overlay">
+      <div class="card" id="overlayCard">
+        <h2 id="overlayTitle"></h2>
+        <p id="overlayText"></p>
+        <div style="margin-top:12px"><button id="overlayBtn">Continue</button></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // CORE GAME LOGIC
+  const sentences = [
+    "the quick brown fox jumps over the lazy dog",
+    "i love coding games in the browser",
+    "she sells seashells by the seashore",
+    "practice makes perfect so keep building",
+    "javascript makes interactive webpages possible"
+  ];
+
+  let current = 0;
+  let lives = 3;
+  let level = 1;
+
+  const slotsEl = document.getElementById('slots');
+  const poolEl = document.getElementById('blockPool');
+  const feedbackEl = document.getElementById('feedback');
+  const livesEls = [document.getElementById('lives'), document.getElementById('lives2')];
+  const displaySentence = document.getElementById('displaySentence');
+  const sentenceListEl = document.getElementById('sentenceList');
+  const nextBtn = document.getElementById('nextBtn');
+
+  function renderSentenceList(){
+    sentenceListEl.innerHTML = sentences.map((s,i)=>`<div style="padding:6px 0; opacity:${i===current?1:0.6}">${i+1}. ${s}</div>`).join('');
+  }
+
+  function startLevel(index){
+    current = index;
+    const text = sentences[current];
+    level = current + 1;
+    document.getElementById('level').textContent = level;
+    displaySentence.textContent = '(hint) ' + hintFor(text);
+    slotsEl.innerHTML = '';
+    poolEl.innerHTML = '';
+    feedbackEl.textContent = '';
+    nextBtn.style.display = 'none';
+
+    const parts = splitToParts(text);
+    // create slots
+    for(let i=0;i<parts.length;i++){
+      const s = document.createElement('div');
+      s.className = 'slot';
+      s.dataset.index = i;
+      s.dataset.expected = parts[i];
+      s.addEventListener('dragover', onDragOver);
+      s.addEventListener('drop', onDropToSlot);
+      s.addEventListener('click', onSlotClick);
+      slotsEl.appendChild(s);
+    }
+
+    // create shuffled pool
+    const shuffled = shuffle(parts.slice());
+    for(let i=0;i<shuffled.length;i++){
+      const b = document.createElement('div');
+      b.className = 'block pool';
+      b.draggable = true;
+      b.textContent = shuffled[i];
+      b.dataset.word = shuffled[i];
+      b.addEventListener('dragstart', onDragStart);
+      b.addEventListener('click', onPoolClick);
+      poolEl.appendChild(b);
+    }
+
+    renderSentenceList();
+  }
+
+  // tiny hint: show first and last words
+  function hintFor(text){
+    const w = text.split(' ');
+    if(w.length<=2) return text;
+    return `${w[0]} ... ${w[w.length-1]}`;
+  }
+
+  function splitToParts(text){
+    // split by spaces — keeps simple words as blocks
+    return text.split(' ');
+  }
+
+  // DRAG & DROP
+  let dragged = null;
+  function onDragStart(e){ dragged = e.target; setTimeout(()=>e.target.classList.add('dragging'), 1); }
+  function onDragOver(e){ e.preventDefault(); }
+
+  function onDropToSlot(e){
+    e.preventDefault();
+    const slot = e.currentTarget;
+    if(!dragged) return;
+    placeBlockIntoSlot(dragged, slot);
+  }
+
+  function placeBlockIntoSlot(block, slot){
+    // if slot has a block, move it back to pool
+    if(slot.dataset.filled === 'true'){
+      const old = slot.querySelector('.block');
+      if(old){ poolEl.appendChild(old); old.className='block pool'; old.draggable=true; }
+    }
+    slot.innerHTML = '';
+    const clone = block;
+    clone.className = 'block slot';
+    clone.draggable = true;
+    clone.addEventListener('dragstart', onDragStart);
+    clone.addEventListener('click', onSlotClick);
+    slot.appendChild(clone);
+    slot.dataset.filled = 'true';
+    // remove original from pool (if it was in pool)
+    // if block's parent was the pool, it's already moved; if it came from another slot, parent's cleared
+    checkAllFilled();
+  }
+
+  // clicking pool block -> put into first empty slot
+  function onPoolClick(e){
+    const b = e.currentTarget;
+    const empty = Array.from(slotsEl.children).find(s=>s.dataset.filled !== 'true');
+    if(empty) placeBlockIntoSlot(b, empty);
+  }
+
+  // clicking slot block -> send back to pool
+  function onSlotClick(e){
+    const el = e.currentTarget;
+    // if clicking a slot container
+    if(el.classList.contains('slot')){
+      const child = el.querySelector('.block');
+      if(child){ poolEl.appendChild(child); child.className='block pool'; child.draggable=true; el.innerHTML=''; el.dataset.filled='false'; }
+    } else if(el.classList.contains('block')){
+      // clicked directly on block inside slot
+      const parentSlot = el.closest('.slot');
+      if(parentSlot){ parentSlot.innerHTML=''; parentSlot.dataset.filled='false'; el.className='block pool'; poolEl.appendChild(el); el.draggable=true; }
+    }
+  }
+
+  function checkAllFilled(){
+    const filled = Array.from(slotsEl.children).every(s=>s.dataset.filled === 'true');
+    if(filled) evaluateAnswer();
+  }
+
+  function evaluateAnswer(){
+    const assembled = Array.from(slotsEl.children).map(s=>s.querySelector('.block')?.dataset.word || '').join(' ');
+    const expected = sentences[current];
+    if(assembled === expected){
+      success();
+    } else {
+      fail(assembled);
+    }
+  }
+
+  function success(){
+    feedbackEl.textContent = 'Correct! Well done.';
+    feedbackEl.style.color = '#9ff0c1';
+    nextBtn.style.display = 'inline-block';
+    document.getElementById('overlayTitle').textContent = 'Nice!';
+    document.getElementById('overlayText').textContent = 'You assembled the sentence correctly.';
+    showOverlay('Next', ()=>{ nextLevel(); });
+  }
+
+  function fail(assembled){
+    lives -= 1; updateLives();
+    feedbackEl.textContent = 'Wrong! You died — life lost.';
+    feedbackEl.style.color = varOr('#ffb6b6');
+    // animate wrong blocks
+    Array.from(slotsEl.children).forEach(s=>{ const b = s.querySelector('.block'); if(b){ b.classList.add('explode'); setTimeout(()=>b.remove(),700); s.innerHTML=''; s.dataset.filled='false'; }});
+    document.getElementById('overlayTitle').textContent = 'You died';
+    document.getElementById('overlayText').textContent = `That arrangement was incorrect. Correct sentence was:\n\n${sentences[current]}`;
+    showOverlay(lives>0? 'Retry' : 'Game Over', ()=>{ if(lives>0) resetLevel(); else gameOver(); });
+  }
+
+  function varOr(fallback){ return fallback; }
+
+  function updateLives(){
+    livesEls.forEach(el=>el.textContent = lives);
+  }
+
+  function resetLevel(){
+    startLevel(current);
+  }
+
+  function nextLevel(){
+    const next = (current+1) % sentences.length;
+    startLevel(next);
+  }
+
+  function gameOver(){
+    document.getElementById('overlayTitle').textContent = 'Game Over';
+    document.getElementById('overlayText').textContent = 'You lost all lives. The game will reset to level 1.';
+    showOverlay('Restart', ()=>{ lives = 3; updateLives(); startLevel(0); });
+  }
+
+  // helper: shuffle
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] }
+    return a;
+  }
+
+  // shuffle button
+  document.getElementById('shuffleBtn').addEventListener('click', ()=>{
+    // move all blocks back to pool, then shuffle
+    const words = Array.from(poolEl.querySelectorAll('.block')).map(b=>b.dataset.word);
+    // also collect from slots
+    Array.from(slotsEl.children).forEach(s=>{ const b=s.querySelector('.block'); if(b) words.push(b.dataset.word); s.innerHTML=''; s.dataset.filled='false'; });
+    poolEl.innerHTML='';
+    const sh = shuffle(words);
+    sh.forEach(w=>{ const b = document.createElement('div'); b.className='block pool'; b.draggable=true; b.textContent=w; b.dataset.word=w; b.addEventListener('dragstart', onDragStart); b.addEventListener('click', onPoolClick); poolEl.appendChild(b); });
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=>{ resetLevel(); });
+  nextBtn.addEventListener('click', ()=>{ nextLevel(); });
+
+  // overlay control
+  const overlay = document.getElementById('overlay');
+  const overlayBtn = document.getElementById('overlayBtn');
+  function showOverlay(btnText, onClick){
+    overlay.classList.add('show');
+    overlayBtn.textContent = btnText;
+    overlayBtn.onclick = ()=>{ overlay.classList.remove('show'); onClick && onClick(); };
+  }
+
+  // initialize
+  startLevel(0);
+  updateLives();
+
+  // allow dropping blocks from pool to empty slots by dragging to the slot area
+  document.addEventListener('dragend', ()=>{ dragged=null; document.querySelectorAll('.dragging').forEach(n=>n.classList.remove('dragging')); });
+
+  </script>
+</body>
+</html>
